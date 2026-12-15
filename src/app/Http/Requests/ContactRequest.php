@@ -6,39 +6,35 @@ use Illuminate\Foundation\Http\FormRequest;
 
 class ContactRequest extends FormRequest
 {
-    public function authorize()
+    protected function prepareForValidation(): void
     {
-        return true;
+        if (is_string($this->input('tel'))) {
+            $number = mb_convert_kana($this->input('tel'), 'n');
+            $this->merge(['tel' => preg_replace('/[\s　－ー‐―−-]/u', '', $number)]);
+        }
     }
 
-    public function rules()
+    public function rules(): array
     {
         return [
-            'last_name' => 'required',
-            'first_name' => 'required',
-            'gender' => 'required|in:male,female,other',
-            'email' => 'required|email',
-            'tel' => 'required',
-            'address' => 'required',
-            'category_id' => 'required|exists:categories,id',
-            'detail' => 'required|max:120',
+            'last_name' => ['required', 'string', 'max:80'],
+            'first_name' => ['required', 'string', 'max:80'],
+            'gender' => ['required', 'integer', 'in:1,2,3'],
+            'email' => ['required', 'string', 'email', 'max:255'],
+            'tel' => ['required', 'string', 'regex:/\A0[0-9]{9,10}\z/'],
+            'address' => ['required', 'string', 'max:255'],
+            'building' => ['nullable', 'string', 'max:255'],
+            'category_id' => ['bail', 'required', 'integer', 'exists:categories,id'],
+            'detail' => ['required', 'string', 'max:120'],
         ];
     }
 
-    public function messages()
+    public function messages(): array
     {
         return [
-            'last_name.required' => '姓を入力してください',
-            'first_name.required' => '名を入力してください',
-            'gender.required' => '性別を選択してください',
-            'email.required' => 'メールアドレスを入力してください',
-            'email.email' => 'メールアドレスは「ユーザー名@ドメイン」形式で入力してください',
-            'tel.required' => '電話番号を入力してください',
-            'tel.regex' => '電話番号は10桁または11桁の数字で入力してください',
-            'address.required' => '住所を入力してください',
-            'category_id.required' => 'お問い合わせの種類を選択してください',
-            'detail.required' => 'お問い合わせ内容を入力してください',
-            'detail.max' => 'お問い合わせ内容は120文字以内で入力してください',
+            'gender.*' => '性別を選択してください。',
+            'tel.regex' => '電話番号は0から始まる10桁か11桁の数字で入力してください。',
+            'category_id.*' => 'お問い合わせの種類を選択してください。',
         ];
     }
 }

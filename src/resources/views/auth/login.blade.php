@@ -1,19 +1,15 @@
-@extends('layouts.login_layout')
-
-@section('css')
-<link rel="stylesheet" href="{{ asset('css/login.css') }}">
-@endsection
-
+@extends('layouts.app')
+@section('width', 'narrow')
+@section('title', 'スタッフログイン')
 @section('content')
-<div class="container">
-    <h2>Login</h2>
-    <form action="{{ route('login') }}" method="POST">
+    <p class="kicker" lang="en">Staff</p>
+    <h1>スタッフログイン</h1>
+    <x-errors />
+    <form method="post" action="{{ route('login') }}" novalidate>
         @csrf
-        <label for="email">メールアドレス</label>
-        <input type="email" id="email" name="email" value="{{ old('email') }}"  placeholder="例: test@example.com" required>
-        <label for="password">パスワード</label>
-        <input type="password" id="password" name="password" placeholder="例: coachtech1106" required>
-        <button type="submit">ログイン</button>
+        <x-input name="email" label="メールアドレス" type="email" autocomplete="username" />
+        <x-input name="password" label="パスワード" type="password" autocomplete="current-password" />
+        <div class="actions"><button class="primary">ログイン <span aria-hidden="true">→</span></button></div>
     </form>
-</div>
+    <a href="{{ route('contact.index') }}">お問い合わせに戻る</a>
 @endsection
