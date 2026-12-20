@@ -2,69 +2,67 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Contact;
+use App\Http\Requests\InboxRequest;
 use App\Models\Category;
-use Illuminate\Http\Request;
-use App\Exports\ContactsExport;
-use Maatwebsite\Excel\Facades\Excel;
-use Illuminate\Support\Facades\Cache;
+use App\Models\Contact;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class AdminController extends Controller
 {
-    public function index()
+    public function search(InboxRequest $request): RedirectResponse
     {
-        $contacts = Contact::with('category')->paginate(7);
-        
-        // Cache categories for 1 hour
-        $categories = Cache::remember('categories', 3600, function () {
-            return Category::all();
-        });
-        
-        return view('admin.index', compact('contacts', 'categories'));
+        return to_route('admin.search', $request->linkParameters());
     }
 
-    public function search(Request $request)
+    public function index(InboxRequest $request): View
     {
-        // Create cache key based on search parameters
-        $cacheKey = 'search_' . md5(serialize($request->only(['search', 'gender', 'category', 'date'])));
-        
-        $contacts = Cache::remember($cacheKey, 300, function () use ($request) {
-            $query = Contact::query()->with('category');
+        $links = $request->linkParameters();
 
-            if ($request->filled('search')) {
-                $search = $request->input('search');
-                $query->where(function ($q) use ($search) {
-                    $q->where('first_name', 'like', "%{$search}%")
-                    ->orWhere('last_name', 'like', "%{$search}%")
-                    ->orWhere('email', 'like', "%{$search}%");
-                });
-            }
-
-            if ($request->filled('gender')) {
-                $query->where('gender', $request->input('gender'));
-            }
-
-            if ($request->filled('category')) {
-                $query->where('category_id', $request->input('category'));
-            }
-
-            if ($request->filled('date')) {
-                $query->whereDate('created_at', $request->input('date'));
-            }
-
-            return $query->paginate(7);
-        });
-        
-        // Cache categories for 1 hour
-        $categories = Cache::remember('categories', 3600, function () {
-            return Category::all();
-        });
-
-        return view('admin.index', compact('contacts', 'categories'));
+        return view('admin.index', [
+            'categories' => Category::orderBy('id')->get(),
+            'filters' => $request->filters(),
+            'links' => $links,
+            'contacts' => $request->contacts()->paginate(7)->appends($links),
+        ]);
     }
 
-    public function export()
+    public function show(InboxRequest $request, Contact $contact): View
     {
-        return Excel::download(new ContactsExport, 'contacts.csv');
+        return view('admin.detail', ['contact' => $contact->load('category'), 'back' => $request->linkParameters() + $request->safe()->only('page')]);
+    }
+
+    public function export(InboxRequest $request): StreamedResponse
+    {
+        // A new row must not shift contacts across page boundaries.
+        $query = $request->contacts()->reorder();
+
+        return response()->streamDownload(function () use ($query) {
+            $out = fopen('php://output', 'wb');
+            fwrite($out, "\xEF\xBB\xBF");
+            fputcsv($out, ['受付日時', '姓', '名', '性別', 'メールアドレス', '電話番号', '住所', '建物名', '種類', '内容'], ',', '"', '');
+            foreach ($query->lazyByIdDesc(250) as $contact) {
+                $cells = [
+                    $contact->created_at?->format('Y-m-d H:i'), $contact->last_name, $contact->first_name,
+                    Contact::GENDERS[$contact->gender] ?? '未設定', $contact->email, $contact->tel,
+                    $contact->address, $contact->building, $contact->category?->content, $contact->detail,
+                ];
+                fputcsv($out, array_map(self::escapeCell(...), $cells), ',', '"', '');
+            }
+            fclose($out);
+        }, 'contacts-'.now()->format('Ymd').'.csv', [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Cache-Control' => 'private, no-store',
+        ]);
+    }
+
+    private static function escapeCell(?string $value): string
+    {
+        $value ??= '';
+
+        return preg_match('/^(?:[\t\r\n]|[\p{Z}\p{C}]*[=+@\x2d＝＋＠－])/u', $value)
+            ? "'".$value
+            : $value;
     }
 }

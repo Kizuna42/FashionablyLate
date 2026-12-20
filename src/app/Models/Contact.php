@@ -9,7 +9,10 @@ class Contact extends Model
 {
     use HasFactory;
 
+    public const GENDERS = [1 => '男性', 2 => '女性', 3 => 'その他'];
+
     protected $fillable = [
+        'submission_key',
         'category_id',
         'first_name',
         'last_name',
